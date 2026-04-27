@@ -29,7 +29,7 @@ function useTypewriter(lines: string[], speed = 40, pauseBetween = 1500) {
     }
     run();
     return () => { cancelled = true; };
-  }, []);
+  }, [lines, pauseBetween, speed]);
 
   return { display, done };
 }

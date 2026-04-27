@@ -1058,8 +1058,11 @@ app.post("/api/functions/:name", requireAuth, async (req, res) => {
 });
 
 const start = async () => {
+  console.log("Backend start: connecting to MongoDB", { mongoUri, dbName });
   await client.connect();
+  console.log("Backend start: connected to MongoDB");
   db = client.db(dbName);
+  console.log("Backend start: ensuring core indexes");
   await ensureIndex("users", { email: 1 }, { unique: true });
   await ensureIndex("verification_tokens", { token: 1 }, { unique: true });
   await ensureIndex("verification_tokens", { user_id: 1 });
@@ -1068,10 +1071,14 @@ const start = async () => {
   uploadsBucket = new GridFSBucket(db, { bucketName: "uploads" });
   scriptVisibilityService = new ScriptVisibilityService({ db });
   analyticsService = new AnalyticsService({ db });
+  console.log("Backend start: ensuring analytics indexes");
   await analyticsService.ensureIndexes();
+  console.log("Backend start: syncing user data");
   const existingUsers = await db.collection("users").find({}, { projection: { _id: 1 } }).toArray();
   await syncUserDataForMany(existingUsers.map((user) => user._id.toString()));
+  console.log("Backend start: registering routes");
   registerPitchRoomRoutes({ app, db });
+  console.log("Backend start: listening");
   app.listen(port, () => {
     console.log(`PitchRoom MongoDB API listening on http://localhost:${port}`);
   });

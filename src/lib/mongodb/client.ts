@@ -1,4 +1,5 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4002/api";
+const VECTOR_API_URL = import.meta.env.VITE_VECTOR_API_URL || API_URL;
 const TOKEN_KEY = "pitchroom-auth-token";
 const USER_KEY = "pitchroom-auth-user";
 
@@ -29,6 +30,20 @@ export interface ScriptRecord {
   author?: ScriptAuthor;
   status?: string;
   views?: number;
+}
+
+export interface VectorSearchResult {
+  id: string;
+  _id: string;
+  title: string;
+  logline: string;
+  genre?: string | null;
+  tags?: string[];
+  summary?: string;
+  authorId?: string | null;
+  createdAt?: string;
+  visibility?: "private" | "public";
+  vectorScore?: number;
 }
 
 export type AnalyticsEventType =
@@ -67,7 +82,7 @@ const notifyAuth = (event: string) => {
   listeners.forEach((listener) => listener(event, session));
 };
 
-const request = async (path: string, init: RequestInit = {}) => {
+const requestTo = async (baseUrl: string, path: string, init: RequestInit = {}) => {
   const token = readToken();
   const headers = new Headers(init.headers || {});
 
@@ -76,7 +91,7 @@ const request = async (path: string, init: RequestInit = {}) => {
   }
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers });
+  const response = await fetch(`${baseUrl}${path}`, { ...init, headers });
   const isJson = response.headers.get("content-type")?.includes("application/json");
   const payload = isJson ? await response.json() : null;
 
@@ -99,6 +114,8 @@ const request = async (path: string, init: RequestInit = {}) => {
 
   return { data: payload, error: null };
 };
+
+const request = async (path: string, init: RequestInit = {}) => requestTo(API_URL, path, init);
 
 type FilterOp = {
   field: string;
@@ -273,9 +290,9 @@ class QueryBuilder {
     return { data: result.data.data, error: null };
   }
 
-  then<TResult1 = any, TResult2 = never>(
-    onfulfilled?: ((value: any) => TResult1 | PromiseLike<TResult1>) | null,
-    onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null,
+  then<TResult1 = unknown, TResult2 = never>(
+    onfulfilled?: ((value: unknown) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ) {
     return this.execute().then(onfulfilled, onrejected);
   }
@@ -404,6 +421,24 @@ export const mongodbClient = {
       });
       if (result.error) return { data: null, error: result.error };
       return { data: result.data.data, error: result.data.error ? { message: result.data.error } : null };
+    },
+  },
+  search: {
+    async vector(query: string, options: { page?: number; pageSize?: number } = {}) {
+      const search = new URLSearchParams();
+      search.set("query", query);
+      search.set("page", String(options.page || 1));
+      search.set("pageSize", String(options.pageSize || 10));
+
+      const result = await requestTo(VECTOR_API_URL, `/search/vector?${search.toString()}`, { method: "GET" });
+      if (result.error) return { data: null, error: result.error };
+      return {
+        data: {
+          items: (result.data.data || []) as VectorSearchResult[],
+          meta: result.data.meta || { total: 0, page: 1, pageSize: 10 },
+        },
+        error: null,
+      };
     },
   },
   channel() {
